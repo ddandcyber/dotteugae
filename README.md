@@ -13,6 +13,7 @@
 | `/examples/2027/` | `examples/2027/index.html` | 예시 도안 개별 페이지: 2027 (핀 이미지 `examples/pins/2027.png`) |
 | `/examples/cat/` | `examples/cat/index.html` | 예시 도안 개별 페이지: 흰 고양이 (핀 이미지 `examples/pins/cat.png`) |
 | `/examples/dog/` | `examples/dog/index.html` | 예시 도안 개별 페이지: 강아지 (핀 이미지 `examples/pins/dog.png`) |
+| `/examples/raccoon/` | `examples/raccoon/index.html` | 예시 도안 개별 페이지: 너구리 (핀 이미지 `examples/pins/raccoon.png`) |
 | `/guides/` | `guides/index.html` 외 4편 | 가이드 |
 | `/about/` `/privacy/` `/credits/` | 각 폴더 `index.html` | 소개·문의, 개인정보처리방침, 폰트 출처 |
 | `/en/` | `en/index.html` | 영어 홈 |
