@@ -8,7 +8,8 @@
 //   "name": "흰 고양이",                    // 개별 페이지 경로 표시, README 표, 점검 9번 이름
 //   "pattern": "C:/.../cat-47x54.json",    // 도안 파일 → examples/img/<slug>-<가로>x<세로>.json
 //   "pin": "C:/.../cat-pin.png",           // 핀 이미지(PNG) → examples/pins/<slug>.png
-//   "card": { "title": "...", "description": "...", "meta": "...", "alt": "..." },
+//   "card": { "title": "...", "description": "...", "meta": "...", "alt": "..." },  // card.description만 선택:
+//                                          //   없거나 빈 글자면 카드와 개별 페이지에서 설명 <p> 줄을 빼고 만듦
 //   "page": { "title": "...", "description": "..." },
 //   "rss":  { "title": "...", "description": "..." }
 // }
@@ -19,7 +20,7 @@
 // - examples/index.html 맨 끝에 카드, examples/<slug>/index.html 개별 페이지(가장 최근 RSS 항목의 페이지를 틀로 씀)
 // - feed.xml 항목(pubDate = 실행 시각 +0900, length = 핀 이미지 크기), sitemap.xml, README.md, tools/check/run.js 페이지 목록 4곳
 // - 파일마다 원래 줄 끝(CRLF/LF)을 그대로 씀
-// 빠진 값이 있거나 slug·파일이 이미 있으면 아무것도 고치지 않고 멈춤. 커밋·푸시는 하지 않음.
+// 빠진 값(card.description 말고 모두 필수)이 있거나 slug·파일이 이미 있으면 아무것도 고치지 않고 멈춤. 커밋·푸시는 하지 않음.
 
 const fs = require('fs');
 const os = require('os');
@@ -47,10 +48,14 @@ function loadConfig(cfgPath) {
   let c;
   try { c = JSON.parse(fs.readFileSync(abs, 'utf8').replace(/^\uFEFF/, '')); }
   catch (e) { fail('설정 파일을 JSON으로 읽지 못했어요: ' + e.message); }
-  const need = ['slug', 'name', 'pattern', 'pin', 'card.title', 'card.description', 'card.meta', 'card.alt',
+  const need = ['slug', 'name', 'pattern', 'pin', 'card.title', 'card.meta', 'card.alt',
     'page.title', 'page.description', 'rss.title', 'rss.description'];
   const missing = need.filter(k => { const v = k.split('.').reduce((o, p) => (o == null ? o : o[p]), c); return typeof v !== 'string' || !v.trim(); });
   if (missing.length) fail('설정에 빠진 값이 있어요: ' + missing.join(', '));
+  // card.description은 선택: 없거나 빈 글자면 설명 줄을 뺌. 글자가 아닌 값(숫자 등)이면 멈춤
+  const d = c.card.description;
+  if (d !== undefined && d !== null && typeof d !== 'string') fail('card.description은 글자여야 해요(없애려면 항목을 지우세요).');
+  c.card.description = typeof d === 'string' && d.trim() ? d : null;
   if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(c.slug)) fail('slug는 영어 소문자·숫자·하이픈(-)만 쓸 수 있어요: ' + c.slug);
   const base = path.dirname(abs);
   c.patternPath = path.resolve(base, c.pattern);
@@ -220,8 +225,8 @@ function planEdits(c, pat, img, pin, now) {
       <div class="thumb"><img src="../examples/img/${imgBase}.png" alt="${htmlEsc(c.card.alt)}" loading="lazy"></div>
       <div class="ex-body">
         <h3>${htmlEsc(c.card.title)}</h3>
-        <p>${htmlEsc(c.card.description)}</p>
-        <div class="ex-meta">${htmlEsc(c.card.meta)}</div>
+${c.card.description ? `        <p>${htmlEsc(c.card.description)}</p>
+` : ''}        <div class="ex-meta">${htmlEsc(c.card.meta)}</div>
         <p class="ex-more"><a href="${slug}/">도안 자세히 보기 →</a></p>
         <a class="btn" href="../pattern/#p=${img.hash}">이 도안 열어서 고쳐보기</a>
       </div>
@@ -261,8 +266,8 @@ function planEdits(c, pat, img, pin, now) {
     <img src="../img/${imgBase}.png" width="${img.w}" height="${img.h}" alt="${htmlEsc(c.card.alt)}">
   </figure>
   <p class="ex-meta">${htmlEsc(c.card.meta)}</p>
-  <p>${htmlEsc(c.card.description)}</p>
-  <p class="btn-row"><a class="btn" href="../../pattern/#p=${img.hash}">이 도안 열어서 고쳐보기</a></p>
+${c.card.description ? `  <p>${htmlEsc(c.card.description)}</p>
+` : ''}  <p class="btn-row"><a class="btn" href="../../pattern/#p=${img.hash}">이 도안 열어서 고쳐보기</a></p>
   <p><a href="../">← 예시 도안 목록으로</a></p>
 </div>
 </main>`, eol);
