@@ -96,26 +96,74 @@ function findBrowser() {
 }
 
 // 이 스크립트가 띄운 브라우저만 닫음 (그 프로세스와 그 자식들만. 평소 쓰는 Edge 창은 건드리지 않음)
-let browserProc = null, browserProfile = null;
-function killOwnBrowser() {
-  const proc = browserProc; browserProc = null;
-  if (proc && proc.exitCode === null) {
-    try {
-      if (process.platform === 'win32') execFileSync('taskkill', ['/PID', String(proc.pid), '/T', '/F'], { stdio: 'ignore' });
-      else process.kill(-proc.pid, 'SIGKILL');
-    } catch (e) { try { proc.kill('SIGKILL'); } catch (e2) {} }
-  }
-}
-// 브라우저가 닫힌 뒤에도 잠깐 파일을 잡고 있을 수 있어서 몇 번 다시 시도함
-function removeProfile() {
-  if (!browserProfile) return;
+// 임시 폴더가 남던 까닭: (1) 띄운 msedge.exe는 0.1초 만에 실제 브라우저 프로세스에 넘기고 끝나서, 그 번호로는 브라우저를 못 끝냄
+// (2) 정상 종료(browser.close) 중인 브라우저가 폴더를 지운 뒤에 'Local State' 같은 파일을 다시 써서 폴더가 다시 생김.
+// 그래서 연결하자마자 실제 브라우저 프로세스 번호를 물어 두고(SystemInfo.getProcessInfo), 끝낼 때 그 번호의 프로세스 묶음째
+// 바로 끝내고(taskkill /T), 끝난 것을 확인한 뒤 폴더를 지우고, 다시 생기지 않는지까지 확인함
+let browserProc = null, browserPid = null, browserProfile = null;
+function pidAlive(pid) { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } }
+function killTree(pid) {
   try {
-    fs.rmSync(browserProfile, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
-    if (!fs.existsSync(browserProfile)) browserProfile = null;
-  } catch (e) {}
+    if (process.platform === 'win32') execFileSync('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore' });
+    else process.kill(-pid, 'SIGKILL');
+  } catch (e) { try { process.kill(pid, 'SIGKILL'); } catch (e2) {} }
 }
-process.on('exit', killOwnBrowser);
-for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { killOwnBrowser(); process.exit(130); });
+// 묶음 밖에서 따로 도는 도우미(utility·identity_helper 등)까지: 명령줄에 이번 임시 폴더 이름이 든 Edge·Chrome 프로세스만 끝냄
+// (폴더 이름은 실행마다 무작위라서 평소 쓰는 Edge 창은 해당되지 않음). Windows만
+function sweepByProfile() {
+  if (process.platform !== 'win32' || !browserProfile) return;
+  const name = path.basename(browserProfile);
+  if (!/^dotteugae-add-[A-Za-z0-9]+$/.test(name)) return;
+  const ps = "$n='" + name + "'; for($i=0;$i -lt 5;$i++){ " +
+    "$p=@(Get-CimInstance Win32_Process -Filter \"Name='msedge.exe' or Name='identity_helper.exe' or Name='chrome.exe'\" | " +
+    "Where-Object { $_.CommandLine -and $_.CommandLine.Contains($n) }); if($p.Count -eq 0){ break }; " +
+    "$p | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }; Start-Sleep -Milliseconds 300 }";
+  try { execFileSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', ps], { stdio: 'ignore', timeout: 20000 }); } catch (e) {}
+}
+function killOwnBrowser() {
+  if (browserPid && pidAlive(browserPid)) killTree(browserPid);
+  const proc = browserProc;
+  if (proc && proc.exitCode === null && proc.signalCode === null) killTree(proc.pid);
+}
+function waitExit(proc, ms) {
+  return new Promise(res => {
+    if (!proc || proc.exitCode !== null || proc.signalCode !== null) return res(true);
+    const t = setTimeout(() => res(false), ms);
+    proc.once('exit', () => { clearTimeout(t); res(true); });
+  });
+}
+async function closeOwnBrowser(browser) {
+  if (browser && !browserPid) { try { await browser.close(); } catch (e) {} } // 번호를 모르면 정상 종료라도
+  else if (browser) { try { await browser.disconnect(); } catch (e) {} }
+  const proc = browserProc;
+  killOwnBrowser();
+  await waitExit(proc, 5000);
+  for (let i = 0; i < 50 && browserPid && pidAlive(browserPid); i++) await sleep(100); // 최대 5초
+  sweepByProfile();
+  browserProc = null; browserPid = null;
+}
+// 지운 뒤 0.5초씩 두 번 연속으로 없어야 끝(다시 생기는 것까지 확인). 최대 약 10초, 그래도 남으면 경로를 알림
+async function removeProfileSure() {
+  const p = browserProfile;
+  if (!p) return true;
+  let gone = 0;
+  for (let i = 0; i < 20 && gone < 2; i++) {
+    try { fs.rmSync(p, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 }); } catch (e) {}
+    await sleep(500);
+    gone = fs.existsSync(p) ? 0 : gone + 1;
+  }
+  if (fs.existsSync(p)) { console.error('[알림] 임시 브라우저 폴더를 지우지 못했어요: ' + p); return false; }
+  browserProfile = null;
+  return true;
+}
+// 갑자기 끝날 때(Ctrl+C 등): 기다릴 수 없으므로 끝내기와 지우기를 한 번씩만
+function cleanupNow() {
+  killOwnBrowser();
+  sweepByProfile();
+  if (browserProfile) { try { fs.rmSync(browserProfile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch (e) {} }
+}
+process.on('exit', cleanupNow);
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { cleanupNow(); process.exit(130); });
 
 function startServer() {
   const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
@@ -160,6 +208,14 @@ async function renderInTool(patternText) {
     await sleep(200);
     const port = fs.readFileSync(portFile, 'utf8').split(/\s+/)[0];
     browser = await puppeteer.connect({ browserURL: 'http://127.0.0.1:' + port, defaultViewport: null });
+    // 실제 브라우저 프로세스 번호 (띄운 msedge.exe는 금방 끝나고 다른 프로세스가 브라우저가 됨)
+    try {
+      const cdp = await browser.target().createCDPSession();
+      const info = await cdp.send('SystemInfo.getProcessInfo');
+      const bp = (info.processInfo || []).find(p => p.type === 'browser');
+      if (bp && bp.id) browserPid = bp.id;
+      await cdp.detach();
+    } catch (e) { /* 모르면 끝낼 때 정상 종료로 */ }
     const page = await browser.newPage();
     // 이 컴퓨터 안의 작은 서버 말고는 아무 데도 요청하지 않음 (광고 코드 등)
     await page.setRequestInterception(true);
@@ -190,11 +246,9 @@ async function renderInTool(patternText) {
     if (!m) fail('고쳐보기 링크를 만들지 못했어요.');
     return { png: Buffer.from(r.png.split(',')[1], 'base64'), w: r.w, h: r.h, hash: m[1], rows: r.rows, cols: r.cols, realRatio: r.realRatio };
   } finally {
-    if (browser) { try { await browser.close(); } catch (e) {} }
-    killOwnBrowser();
+    await closeOwnBrowser(browser);
     server.close();
-    await sleep(500);
-    removeProfile();
+    await removeProfileSure();
   }
 }
 
@@ -396,9 +450,9 @@ async function main() {
   console.log('다음: 점검 5,9,20,21,22,23,24번을 돌리고 커밋하세요 (스크립트는 커밋·푸시하지 않음).');
 }
 
-main().then(() => process.exit(0), e => {
-  killOwnBrowser();
-  removeProfile();
+main().then(() => process.exit(0), async e => {
+  await closeOwnBrowser(null);
+  await removeProfileSure();
   console.error('[멈춤] ' + (e.userError ? e.message : (e && e.stack) || e));
   process.exit(1);
 });
