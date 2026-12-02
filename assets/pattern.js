@@ -3560,6 +3560,8 @@
     }
     // 도안에 쓰인 색도 팔레트에 보이게
     gridData.forEach(c => { if(c && !PRESET_COLORS.some(x => x.toUpperCase() === c.toUpperCase())) PRESET_COLORS.push(c); });
+    // 배경색도 칠할 색으로 고를 수 있게 (도안에 쓰인 색들 다음에). 배경색 자체는 아래에서 그대로 씀
+    if(p.bg && !PRESET_COLORS.some(x => x.toUpperCase() === p.bg.toUpperCase())) PRESET_COLORS.push(p.bg);
     if(p.bg) bgColor = p.bg;
     // 게이지가 담긴 도안이면 그 게이지로 실제 비율 보기를 켬
     if(p.gauge){ gaugeSt = p.gauge.st; gaugeRow = p.gauge.row; realRatio = true; renderGaugeUI(); }
@@ -3644,6 +3646,8 @@
     catch(err){ toast(t('링크의 도안을 열지 못했어요')); }
     try{ history.replaceState(null, '', location.href.split('#')[0]); }catch(e){}
   }
+  // 이미 열린 탭에서 주소의 #p=만 바뀌어도 그 도안을 엶 (replaceState로 해시를 지우는 것은 hashchange를 일으키지 않음)
+  window.addEventListener('hashchange', () => { if(/^#p=/.test(location.hash)) loadPatternFromHash(); });
 
   /* ===== 새 도구 막대 (3단계) =====
      맨 위 막대 아래의 한 줄(#qbar): 칠하기·채우기·지우개·글자 | 칠할 색 | 되돌리기·다시하기 | 작업 시작하기·열기·저장▾·더보기▾.

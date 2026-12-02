@@ -149,6 +149,7 @@ async function openPage(urlPath, opt = {}) {
   return { ctx, page, errors, status: res ? res.status() : 0, close: () => ctx.close() };
 }
 const grid = page => page.evaluate(() => ({ rows, cols, data: gridData.slice(), bg: bgColor }));
+const qbColors = page => page.evaluate(() => [...document.querySelectorAll('#qbPalette .swatch')].map(s => s.dataset.color));
 const settle = () => sleep(600); // 자동 저장이 0.25초 뒤에 쓰므로 넉넉히 기다림
 async function waitFor(page, fn, ms = 10000, ...args) {
   const end = Date.now() + ms;
@@ -312,6 +313,7 @@ test('도안 파일 저장 → 모두 지우기 → 파일 열기, 예시 도안
     if (g.rows !== ex.rows || g.cols !== ex.cols) fail(`예시 도안 파일(chocolate-box.json)을 열었는데 크기가 달라요 (${ex.cols}×${ex.rows} 이어야 하는데 ${g.cols}×${g.rows})`);
     else if (diffCells(g.data, ex.data)) fail(`예시 도안 파일(chocolate-box.json)을 열었는데 칸 ${diffCells(g.data, ex.data)}개가 달라요`);
     if (ex.bg && g.bg.toUpperCase() !== ex.bg) fail('예시 도안 파일의 배경색이 적용되지 않았어요');
+    if (ex.bg && !(await qbColors(page)).includes(ex.bg)) fail(`예시 도안 파일을 열었는데 배경색 ${ex.bg}이 칠할 색(#qbPalette)에 없어요`);
     // 5a: 오른쪽 패널의 "도안 파일" 묶음은 화면에 없어도, 캔버스에 파일을 끌어다 놓으면 열림 (처음에 저장한 파일)
     const txt = fs.readFileSync(path.join(dl, file), 'utf8');
     await page.evaluate((txt, name) => {
@@ -330,7 +332,7 @@ test('도안 파일 저장 → 모두 지우기 → 파일 열기, 예시 도안
   } finally { await t.close(); fs.rmSync(dl, { recursive: true, force: true }); }
 });
 
-test('예시 페이지·홈의 "이 도안 열어서 고쳐보기" 링크', async (fail, note) => {
+test('예시 페이지·홈의 "이 도안 열어서 고쳐보기" 링크, 배경색도 칠할 색에, 열린 탭에서 #p=만 바꿔도 열림', async (fail, note) => {
   const sources = [['examples/index.html', '/examples/', '예시 페이지'], ['index.html', '/', '홈'], ['en/index.html', '/en/', '영어 홈']];
   let total = 0;
   for (const [file, pagePath, label] of sources) {
@@ -353,12 +355,43 @@ test('예시 페이지·홈의 "이 도안 열어서 고쳐보기" 링크', asyn
         if (g.rows !== expect.rows || g.cols !== expect.cols) fail(`${name}: 크기가 달라요 (${expect.cols}×${expect.rows} 이어야 하는데 ${g.cols}×${g.rows})`);
         else if (diffCells(g.data, expect.data)) fail(`${name}: 칸 ${diffCells(g.data, expect.data)}개가 달라요`);
         else if (expect.bg && g.bg.toUpperCase() !== expect.bg) fail(`${name}: 배경색이 달라요`);
+        if (expect.bg && !(await qbColors(page)).includes(expect.bg)) fail(`${name}: 배경색 ${expect.bg}이 칠할 색(#qbPalette)에 없어요`);
         errors.forEach(e => fail(`${name}: 자바스크립트 오류: ${e}`));
         await page.close();
       }
     } finally { await ctx.close(); }
   }
-  note(`링크 ${total}개 확인`);
+  // 빈 도안(시작 화면)을 연 탭에서 주소의 #p=만 바꿈 → 도안이 열리고 시작 화면이 닫힘. 색 순서 = 기본 팔레트 + 도안의 색 + 배경색.
+  // 그다음 언어 바꾸기(EN)를 누르면 영어 페이지에서도 같은 도안 (해시는 지워졌으므로 자동 저장으로 이어짐)
+  {
+    const pat = { app: 'crochet-pattern-tool', version: 1, cols: 3, rows: 2, bg: '#D9CCF0', colors: ['#3B3550', '#FFFFFF', '#F6A5B9'], cells: [[1, 1], [2, 1], [3, 1], [0, 3]] };
+    const hash = '#p=' + Buffer.from(JSON.stringify(pat)).toString('base64url');
+    const expect = decodePattern(pat);
+    const t = await openPage('/pattern/', { keepStart: true });
+    try {
+      const { page } = t;
+      const start0 = await page.evaluate(() => !!document.querySelector('.app.start-mode'));
+      if (!start0) fail('같은 탭 #p= 확인: 빈 도안으로 열었는데 시작 화면이 없어요');
+      const pal0 = await qbColors(page);
+      await page.evaluate(h => { location.hash = h; }, hash);
+      if (!await waitFor(page, () => cols === 3 && rows === 2, 5000)) fail('같은 탭에서 주소의 #p=만 바꿨는데 도안이 열리지 않았어요');
+      else {
+        const g = await grid(page);
+        if (diffCells(g.data, expect.data) || g.bg.toUpperCase() !== '#D9CCF0') fail('같은 탭 #p=: 열린 도안의 칸이나 배경색이 달라요');
+        const r = await page.evaluate(() => ({ start: !!document.querySelector('.app.start-mode'), hash: location.hash }));
+        if (r.start) fail('같은 탭 #p=: 도안이 열렸는데 시작 화면이 남아 있어요');
+        if (r.hash) fail(`같은 탭 #p=: 연 뒤에도 주소에 해시가 남아 있어요 (${r.hash.slice(0, 20)}…)`);
+        const pal = await qbColors(page), want = pal0.concat(['#3B3550', '#FFFFFF', '#F6A5B9', '#D9CCF0'].filter(c => !pal0.includes(c)));
+        if (pal.join() !== want.join()) fail(`같은 탭 #p=: 칠할 색이 기본 + 도안의 색 + 배경색 순서가 아니에요 (${pal.join(' ')})`);
+        await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle0' }), page.click('#langBtn')]);
+        await sleep(300);
+        const en = await page.evaluate(() => ({ path: location.pathname, rows, cols, data: gridData.slice(), bg: bgColor }));
+        if (en.path !== '/en/pattern/' || en.cols !== 3 || en.rows !== 2 || diffCells(en.data, expect.data) || en.bg.toUpperCase() !== '#D9CCF0') fail(`같은 탭 #p= 뒤 언어 바꾸기: 영어 페이지에서 같은 도안이 아니에요 (${en.path} ${en.cols}×${en.rows})`);
+      }
+      t.errors.forEach(e => fail('같은 탭 #p=: ' + e));
+    } finally { await t.close(); }
+  }
+  note(`링크 ${total}개 확인, 같은 탭 #p= 바꾸기·언어 바꾸기`);
 });
 
 test('글자 넣기, 영어로 바꿨다가 한국어로 돌아오기', async (fail) => {
