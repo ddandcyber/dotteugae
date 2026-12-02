@@ -523,6 +523,20 @@
   .filet-mode .view-tab{ height:46px; }
   .view-tab:focus-visible{ outline:2px solid var(--teal); outline-offset:-2px; }
   .knit-mode .view-tabs{ display:none; }
+  /* 방안뜨기 탭 안내: 탭 글자 오른쪽 위 작은 점(열어 보기 전까지), 처음 칠했을 때 한 번 뜨는 말풍선 (위치는 pattern.js의 placeFiletHint) */
+  #tabFilet{ position:relative; }
+  .filet-tab-dot{ position:absolute; top:7px; right:9px; width:7px; height:7px; border-radius:50%; background:var(--berry); pointer-events:none; }
+  .filet-tab-dot[hidden], .filet-tab-hint[hidden]{ display:none !important; }
+  .filet-tab-hint{ position:absolute; z-index:4; display:flex; align-items:flex-start; gap:6px; width:max-content; max-width:min(300px, calc(100% - 16px));
+                   padding:9px 6px 9px 12px; border-radius:var(--r); background:var(--ink); color:var(--paper);
+                   font-size:var(--fs); line-height:1.45; box-shadow:0 4px 16px rgba(0,0,0,0.18); }
+  .filet-tab-hint::before{ content:""; position:absolute; top:-5px; left:var(--fth-tail, 50%); width:10px; height:10px; margin-left:-5px;
+                           background:inherit; transform:rotate(45deg); border-radius:2px 0 0 0; }
+  .filet-tab-hint .fth-text{ position:relative; padding-top:1px; }
+  .filet-tab-hint .fth-close{ position:relative; flex-shrink:0; width:24px; height:24px; margin:-2px 0 -2px 0; padding:0; border:none; border-radius:var(--r-sm);
+                              background:transparent; color:inherit; font-size:18px; line-height:1; cursor:pointer; opacity:0.8; }
+  .filet-tab-hint .fth-close:hover{ opacity:1; background:rgba(127,127,127,0.25); }
+  .filet-tab-hint .fth-close:focus-visible{ outline:2px solid var(--mustard); outline-offset:1px; }
   .filet-view{ display:none; position:absolute; inset:0; z-index:2; overflow:auto; background:var(--paper); color:var(--ink);
                padding:14px 16px 20px; outline:none; }
   .filet-mode .filet-view{ display:block; }

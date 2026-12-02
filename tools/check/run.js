@@ -132,6 +132,7 @@ const hexToRgb = h => `rgb(${parseInt(h.slice(1, 3), 16)}, ${parseInt(h.slice(3,
 /* ---------- 점검 공통 도구 ---------- */
 // 빈 도안으로 열면 시작 화면이 뜨므로, 다른 기능을 보는 점검은 사람처럼 "빈 격자로 시작"을 눌러 넘김 (시작 화면 자체는 13번에서 확인)
 const SKIP_START = () => { document.addEventListener('DOMContentLoaded', () => { const b = document.getElementById('startBlank'); if (b && document.querySelector('.app.start-mode')) b.click(); }); };
+const FILET_HINT_SEEN = () => { try { localStorage.setItem('crochet-filet-tab-hint', '1'); localStorage.setItem('crochet-filet-tab-seen', '1'); } catch (e) {} };
 let BASE, BROWSER;
 async function openPage(urlPath, opt = {}) {
   const ctx = await BROWSER.createBrowserContext(); // 새 프로필 = 처음 온 사람
@@ -144,6 +145,8 @@ async function openPage(urlPath, opt = {}) {
   // 처음 한 번 뜨는 안내 말풍선은 점검에 방해가 되지 않게 '이미 봄'으로 둠
   await page.evaluateOnNewDocument(() => { try { if (localStorage.getItem('crochet-ribbon-hint-shown') === null) localStorage.setItem('crochet-ribbon-hint-shown', '1'); } catch (e) {} });
   if (!opt.keepStart) await page.evaluateOnNewDocument(SKIP_START);
+  // 방안뜨기 탭 안내(말풍선·점)가 다른 점검의 클릭을 가리지 않게 미리 '본 것'으로 둠 (안내 자체는 29번에서 opt.filetHint로 확인)
+  if (!opt.filetHint) await page.evaluateOnNewDocument(FILET_HINT_SEEN);
   const res = await page.goto(BASE + urlPath, { waitUntil: 'networkidle0', timeout: 30000 });
   await sleep(200);
   return { ctx, page, errors, status: res ? res.status() : 0, close: () => ctx.close() };
@@ -2620,6 +2623,182 @@ test('이미지에 사이트 주소 띠: 저장 메뉴 체크(기본 켜짐·새
   }
   note('PC 한·영, 방안뜨기, 휴대폰 ' + views + '가지 화면');
 }, { limitMin: 4 });
+
+test('방안뜨기 탭 안내: 처음 칠하면 말풍선 한 번·탭 옆 점, 탭·×·Esc·12초로 닫힘, 다시 안 나옴, 시작 화면·작업 모드·글자 옮기기 중엔 안 나옴, 링크·영어, 320~1440px', async (fail, note) => {
+  const st = page => page.evaluate(() => {
+    const h = document.getElementById('filetTabHint'), d = document.querySelector('#tabFilet .filet-tab-dot');
+    const vis = e => !!e && !e.hidden && e.getClientRects().length > 0;
+    let ls = {}; try { ls = { hint: localStorage.getItem('crochet-filet-tab-hint'), seen: localStorage.getItem('crochet-filet-tab-seen') }; } catch (e) {}
+    return { hint: vis(h), dot: vis(d), dotAria: d && d.getAttribute('aria-hidden'), text: h ? h.querySelector('.fth-text').textContent : '', close: h ? h.querySelector('.fth-close').getAttribute('aria-label') : '', ls, painted: gridData.some(Boolean), tabText: document.getElementById('tabFilet').textContent.trim() };
+  });
+  const paintOne = async page => { await clickId(page, 'toolPaintBtn'); await clickCell(page, 10, 10); await sleep(200); };
+  const heart = JSON.parse(fs.readFileSync(path.join(ROOT, 'examples/img/heart-coaster.json'), 'utf8'));
+  const link = '#p=' + Buffer.from(JSON.stringify(heart)).toString('base64url');
+  const KO = '그린 도안을 방안뜨기(filet) 도안으로 바꿔 볼 수 있어요', EN = 'You can turn your design into a filet crochet chart';
+  // 1) 빈 도안 → 한 칸 칠하면 말풍선·점 → 방안뜨기 탭을 누르면 둘 다 사라지고 새로고침 뒤에도 안 나옴
+  {
+    const t = await openPage('/pattern/', { filetHint: true });
+    try {
+      const { page } = t;
+      let s = await st(page);
+      if (s.hint || s.dot) fail(`빈 도안인데 말풍선(${s.hint})이나 점(${s.dot})이 보여요`);
+      await paintOne(page);
+      s = await st(page);
+      if (!s.hint) fail('한 칸 칠했는데 방안뜨기 탭 말풍선이 안 보여요');
+      if (!s.dot) fail('한 칸 칠했는데 방안뜨기 탭 옆 점이 안 보여요');
+      if (s.text !== KO || s.close !== '닫기') fail(`말풍선 문구·닫기 이름이 달라요 (${s.text} / ${s.close})`);
+      if (s.dotAria !== 'true') fail('탭 옆 점에 aria-hidden이 없어요');
+      if (s.tabText !== '방안뜨기') fail(`점 때문에 탭 글자가 달라졌어요 (${s.tabText})`);
+      if (s.ls.hint !== '1') fail('말풍선을 띄웠는데 crochet-filet-tab-hint가 기록되지 않았어요');
+      // 말풍선 꼬리가 탭 가운데를 가리킴, 탭 바로 아래
+      const g = await page.evaluate(() => { const el = document.getElementById('filetTabHint'), h = el.getBoundingClientRect(), tb = document.getElementById('tabFilet').getBoundingClientRect(); const tail = parseFloat(getComputedStyle(el).getPropertyValue('--fth-tail')); return { dx: Math.abs(h.left + tail - (tb.left + tb.width / 2)), gap: h.top - tb.bottom }; });
+      if (g.dx > 2 || g.gap < 2 || g.gap > 16) fail(`말풍선이 탭 바로 아래에서 탭을 가리키지 않아요 (꼬리 어긋남 ${Math.round(g.dx)}px, 간격 ${Math.round(g.gap)}px)`);
+      await page.click('#tabFilet'); await sleep(300);
+      s = await st(page);
+      if (s.hint) fail('방안뜨기 탭을 눌렀는데 말풍선이 남아 있어요');
+      if (s.ls.seen !== '1') fail('방안뜨기 탭을 열었는데 crochet-filet-tab-seen이 기록되지 않았어요');
+      await page.click('#tabDesign'); await sleep(300);
+      s = await st(page);
+      if (s.hint || s.dot) fail(`방안뜨기 탭을 한 번 연 뒤 도안 탭에서 말풍선(${s.hint})이나 점(${s.dot})이 다시 보여요`);
+      await page.reload({ waitUntil: 'networkidle0' }); await sleep(300);
+      s = await st(page);
+      if (!s.painted) fail('새로고침 확인: 칠한 칸이 복원되지 않았어요');
+      if (s.hint || s.dot) fail(`새로고침 뒤에 말풍선(${s.hint})이나 점(${s.dot})이 다시 보여요`);
+      t.errors.forEach(e => fail('탭으로 닫기: ' + e));
+    } finally { await t.close(); }
+  }
+  // 2) ×로 닫기 → 점은 남음, 새로고침 뒤 말풍선은 안 나오고 점은 보임 → 더보기 "방안뜨기로 보기"도 연 것으로 셈
+  {
+    const t = await openPage('/pattern/', { filetHint: true });
+    try {
+      const { page } = t;
+      await paintOne(page);
+      await page.click('#filetTabHint .fth-close'); await sleep(200);
+      let s = await st(page);
+      if (s.hint) fail('×를 눌렀는데 말풍선이 남아 있어요');
+      if (!s.dot) fail('×로 말풍선만 닫았는데 탭 옆 점까지 사라졌어요 (탭을 열기 전까지 보여야 함)');
+      await page.reload({ waitUntil: 'networkidle0' }); await sleep(300);
+      s = await st(page);
+      if (s.hint) fail('×로 닫은 뒤 새로고침했는데 말풍선이 또 나와요');
+      if (!s.dot) fail('×로 닫고 새로고침한 뒤 탭 옆 점이 안 보여요 (탭을 아직 안 열었음)');
+      await clickId(page, 'filetBtn'); await sleep(300);
+      s = await st(page);
+      if (s.ls.seen !== '1') fail('더보기 "방안뜨기로 보기"로 들어갔는데 열어 본 것으로 기록되지 않았어요');
+      await page.click('#tabDesign'); await sleep(300);
+      if ((await st(page)).dot) fail('더보기 "방안뜨기로 보기"로 들어간 뒤에도 탭 옆 점이 보여요');
+      t.errors.forEach(e => fail('×로 닫기: ' + e));
+    } finally { await t.close(); }
+  }
+  // 3) Esc로 닫기
+  {
+    const t = await openPage('/pattern/', { filetHint: true });
+    try {
+      const { page } = t;
+      await paintOne(page);
+      await page.keyboard.press('Escape'); await sleep(200);
+      if ((await st(page)).hint) fail('Esc를 눌렀는데 말풍선이 남아 있어요');
+      t.errors.forEach(e => fail('Esc로 닫기: ' + e));
+    } finally { await t.close(); }
+  }
+  // 4) 12초 뒤 저절로 닫힘
+  {
+    const t = await openPage('/pattern/', { filetHint: true });
+    try {
+      const { page } = t;
+      await paintOne(page);
+      await sleep(10500);
+      if (!(await st(page)).hint) fail('말풍선이 12초가 되기 전에 사라졌어요');
+      await sleep(2000);
+      if ((await st(page)).hint) fail('12초가 지났는데 말풍선이 남아 있어요');
+    } finally { await t.close(); }
+  }
+  // 5) 시작 화면이 열려 있는 동안·작업 모드·글자 옮기기 중에는 안 나오고, 풀린 뒤 칠한 칸이 있으면 나옴
+  {
+    const t = await openPage('/pattern/', { filetHint: true, keepStart: true });
+    try {
+      const { page } = t;
+      if (!await page.evaluate(() => document.querySelector('.app').classList.contains('start-mode'))) fail('시작 화면 확인: 시작 화면이 안 열렸어요');
+      await page.evaluate(() => { gridData[0] = '#D32F2F'; drawGrid(); });
+      if ((await st(page)).hint) fail('시작 화면이 열려 있는데 말풍선이 나왔어요');
+      await page.click('#startBlank'); await sleep(300);
+      if (!(await st(page)).hint) fail('시작 화면을 닫은 뒤 칠한 칸이 있는데 말풍선이 안 나와요');
+      t.errors.forEach(e => fail('시작 화면: ' + e));
+    } finally { await t.close(); }
+  }
+  {
+    const t = await openPage('/pattern/', { filetHint: true });
+    try {
+      const { page } = t;
+      await page.evaluate(() => { setKnitMode(true, true); gridData[0] = '#D32F2F'; drawGrid(); });
+      await sleep(200);
+      if ((await st(page)).hint) fail('작업 모드인데 말풍선이 나왔어요');
+      await page.evaluate(() => setKnitMode(false, true)); await sleep(300);
+      if (!(await st(page)).hint) fail('작업 모드를 끝낸 뒤 칠한 칸이 있는데 말풍선이 안 나와요');
+      t.errors.forEach(e => fail('작업 모드: ' + e));
+    } finally { await t.close(); }
+  }
+  {
+    const t = await openPage('/pattern/', { filetHint: true });
+    try {
+      const { page } = t;
+      await page.evaluate(() => { showPane('text'); textInput.value = 'A'; textInput.dispatchEvent(new Event('input', { bubbles: true })); });
+      await sleep(500);
+      if (!await page.evaluate(() => !!stamp)) note('글자 옮기기 상태를 만들지 못해 그 부분은 건너뜀');
+      else {
+        await page.evaluate(() => { gridData[0] = '#D32F2F'; drawGrid(); }); await sleep(200);
+        if ((await st(page)).hint) fail('글자 옮기기 중인데 말풍선이 나왔어요');
+        await page.evaluate(() => cancelStamp()); await sleep(300);
+        if (!(await st(page)).hint) fail('글자 옮기기를 끝낸 뒤 칠한 칸이 있는데 말풍선이 안 나와요');
+      }
+      t.errors.forEach(e => fail('글자 옮기기: ' + e));
+    } finally { await t.close(); }
+  }
+  // 6) 저장소 오류: 기록이 안 돼도 조용히 넘어가고(오류 없음) 이 창에서는 한 번만
+  {
+    const ctx = await BROWSER.createBrowserContext();
+    try {
+      const page = await ctx.newPage(); const errors = [];
+      page.on('pageerror', e => errors.push(String(e.message || e).split('\n')[0]));
+      await page.setViewport({ width: 1440, height: 900 });
+      await page.evaluateOnNewDocument(() => { Storage.prototype.setItem = function () { throw new Error('quota'); }; });
+      await page.evaluateOnNewDocument(SKIP_START);
+      await page.goto(BASE + '/pattern/', { waitUntil: 'networkidle0' }); await sleep(200);
+      await paintOne(page);
+      if (!(await st(page)).hint) fail('저장소 오류 상황에서 말풍선이 안 나와요');
+      else {
+        await page.click('#filetTabHint .fth-close'); await sleep(200);
+        await clickCell(page, 12, 12); await sleep(200);
+        if ((await st(page)).hint) fail('저장소 오류 상황에서 닫은 말풍선이 같은 창에서 또 나와요');
+      }
+      errors.forEach(e => fail('저장소 오류: 자바스크립트 오류: ' + e));
+    } finally { await ctx.close(); }
+  }
+  // 7) 링크로 연 도안(한·영), 화면 폭별 넘침·가림 (320·360·390·1440, 라이트·다크)
+  for (const [p, txt, close] of [['/pattern/', KO, '닫기'], ['/en/pattern/', EN, 'Close']]) {
+    for (const w of [320, 360, 390, 1440]) for (const dark of [false, true]) {
+      const mobile = w < 600;
+      const t = await openPage(p + link, { filetHint: true, width: w, height: mobile ? 760 : 900, mobile });
+      try {
+        const { page } = t;
+        if (dark) { await page.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: 'dark' }]); await sleep(200); }
+        const L = `${p}#p= ${w}px ${dark ? '어두운' : '밝은'} 화면: `;
+        const s = await st(page);
+        if (!s.hint || !s.dot) { fail(L + `링크로 연 도안인데 말풍선(${s.hint})이나 점(${s.dot})이 안 보여요`); continue; }
+        if (s.text !== txt || s.close !== close) fail(L + `말풍선 문구가 달라요 (${s.text} / ${s.close})`);
+        const r = await page.evaluate(() => {
+          const h = document.getElementById('filetTabHint').getBoundingClientRect();
+          const hit = [...document.querySelectorAll('#qbar button, .view-tab')].filter(b => { const q = b.getBoundingClientRect(); return q.width && q.height && !(q.right <= h.left || q.left >= h.right || q.bottom <= h.top || q.top >= h.bottom); }).map(b => b.id || b.className);
+          return { over: document.documentElement.scrollWidth - innerWidth, inView: h.left >= 0 && h.right <= innerWidth, hit };
+        });
+        if (r.over > 1) fail(L + `가로로 ${r.over}px 넘쳐요`);
+        if (!r.inView) fail(L + '말풍선이 화면 밖으로 나가요');
+        if (r.hit.length) fail(L + '말풍선이 탭·도구 막대 버튼을 가려요 (' + r.hit.join(', ') + ')');
+        t.errors.forEach(e => fail(L + e));
+      } finally { await t.close(); }
+    }
+  }
+  note('칠하기·탭·×·Esc·12초·새로고침·더보기, 시작 화면·작업 모드·글자 옮기기, 저장소 오류, 한·영 × 320·360·390·1440px × 라이트·다크');
+}, { limitMin: 5 });
 
 /* ---------- 실행 ---------- */
 (async () => {
