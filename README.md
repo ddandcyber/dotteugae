@@ -17,6 +17,8 @@
 | `/examples/mushroom/` | `examples/mushroom/index.html` | 예시 도안 개별 페이지: 버섯 (핀 이미지 `examples/pins/mushroom.png`) |
 | `/examples/rocket/` | `examples/rocket/index.html` | 예시 도안 개별 페이지: 로켓 (핀 이미지 `examples/pins/rocket.png`) |
 | `/examples/earth/` | `examples/earth/index.html` | 예시 도안 개별 페이지: 지구 (핀 이미지 `examples/pins/earth.png`) |
+| `/examples/life-on-mars-1/` | `examples/life-on-mars-1/index.html` | 예시 도안 개별 페이지: Life on Mars?_1 (핀 이미지 `examples/pins/life-on-mars-1.png`) |
+| `/examples/life-on-mars-2/` | `examples/life-on-mars-2/index.html` | 예시 도안 개별 페이지: Life on Mars?_2 (핀 이미지 `examples/pins/life-on-mars-2.png`) |
 | `/guides/` | `guides/index.html` 외 4편 | 가이드 |
 | `/about/` `/privacy/` `/credits/` | 각 폴더 `index.html` | 소개·문의, 개인정보처리방침, 폰트 출처 |
 | `/en/` | `en/index.html` | 영어 홈 |
