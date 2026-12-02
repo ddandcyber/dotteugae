@@ -21,8 +21,8 @@ const ROOT = path.resolve(__dirname, '..');
 const OUT = path.join(ROOT, 'assets/filet-heart.webp');
 const PNG_COPY = process.argv[2] || null;
 const WIDTH = 644;      // 홈 그림 폭 (고정)
-const PX = 16;          // 줄 번호 글자 크기 (기호도 단위). 여백 LM이 이 크기로 정해짐 (목표 그림과 같은 배율 약 1.46)
-const LW = 1.6;         // 기둥 선 굵기 (기호도 단위, 인쇄용과 같음). 사슬은 filetStrokePrims가 0.85배로 그림
+const PX = 20;          // 줄 번호 글자 크기 (기호도 단위). 여백 LM이 이 크기로 정해짐
+const LW = 1.8;         // 기둥 선 굵기 (기호도 단위). 사슬은 filetStrokePrims가 0.85배로 그림
 const PAD_BOTTOM = 2;   // 맨 아래 시작 사슬 아래 여백 (기호도 단위, 선 굵기가 잘리지 않을 만큼)
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json',
