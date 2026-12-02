@@ -3003,28 +3003,29 @@
   // opt = { px, LM }: 인쇄용 이미지일 때만. 줄 번호를 px 크기의 굵은 검정 글자로, 여백(LM)은 그 글자가 들어가게 넓힘. 화면용은 옵션 없이 부름
   function filetChartPrims(plan, opt){
     opt = opt || {};
-    const CW = 26, RH = plan.h === 4 ? 40 : 32, LM = opt.LM || 48, TOP = 12, BOT = opt.px ? opt.px + 30 : 38;
+    const CW = 26, RH = plan.h === 4 ? 31 : 25, LM = opt.LM || 48, TOP = 12, BOT = opt.px ? opt.px + 26 : 32;
     const n = plan.cols, R = plan.rows, k = plan.k;
     const W = LM*2 + CW*n, H = TOP + RH*R + BOT;
     const P = [];
     const xOf = c => LM + c*CW; // c번째 기둥 자리 (왼쪽부터 0..n)
     const slashes = plan.stitch === 'tr' ? 2 : 1;
+    const u = CW/3; // k=2일 때의 코 간격: 기둥 크기의 기준
     const stem = (x, yb, yt) => {
       P.push({ t:'line', x1:x, y1:yb, x2:x, y2:yt });
-      P.push({ t:'line', x1:x-5, y1:yt, x2:x+5, y2:yt });              // 기둥 위 가로 막대
+      P.push({ t:'line', x1:x-0.38*u, y1:yt, x2:x+0.38*u, y2:yt });              // 기둥 위 가로 막대
       for(let s = 0; s < slashes; s++){                                  // 기둥 중간 빗금 (두길긴뜨기는 2개)
         const ym = yt + (yb - yt) * (slashes === 1 ? 0.55 : 0.42 + s*0.24);
-        P.push({ t:'line', x1:x-4, y1:ym+3, x2:x+4, y2:ym-3 });
+        P.push({ t:'line', x1:x-0.33*u, y1:ym+0.29*u, x2:x+0.33*u, y2:ym-0.29*u });
       }
     };
-    // 사슬 모양: p = 코 한 칸의 가로 간격. 가로 사슬은 납작한 타원(가로 반지름 0.45p, 세로 반지름 0.17p)이라 옆 사슬과 거의 닿아 한 줄로 이어져 보임.
-    // 세우는 사슬은 그것을 세운 모양(가로 반지름 0.17p, 세로 반지름 = 사슬 하나 높이의 0.45배)
-    const p = CW / (k+1), chRX = 0.45*p, chRY = 0.17*p;
+    // 사슬 모양: p = 코 한 칸의 가로 간격. 가로 사슬은 납작한 타원(가로 반지름 0.54p, 세로 반지름 0.22p)이라 옆 사슬과 맞닿아 한 줄로 이어져 보임.
+    // 세우는 사슬은 그것을 세운 모양(가로 반지름 0.22p, 세로 반지름 = 사슬 하나 높이의 0.5배)
+    const p = CW / (k+1), chRX = 0.54*p, chRY = 0.22*p;
     const chainH = (cx, cy, tag) => P.push({ t:'ell', cx, cy, rx:chRX, ry:chRY, tag });
     const chainV = (cx, cy, ry, tag) => P.push({ t:'ell', cx, cy, rx:chRY, ry, tag });
     plan.rowList.forEach(row => {
       const r = row.row, rtl = row.dir === 'rtl';
-      const yb = TOP + (R - r + 1)*RH, yt = TOP + (R - r)*RH + 5;
+      const yb = TOP + (R - r + 1)*RH, yt = TOP + (R - r)*RH + 3;
       const startEdge = rtl ? n : 0; // 시작 쪽 가장자리: 첫 기둥 대신 세우는 사슬
       for(let c = 0; c <= n; c++) if(c !== startEdge) stem(xOf(c), yb, yt);
       row.cells.forEach((solid, q) => {
@@ -3032,22 +3033,25 @@
         if(solid){ for(let s = 1; s <= k; s++) stem(x0 + CW*s/(k+1), yb, yt); }
         else {
           const tag = (r === 1 && q === 0) ? 'fc-first' : '';
-          // 빈 칸 사슬은 막힌 칸의 기둥 자리(코 간격 p)에, 기둥 위 막대보다 살짝 아래 높이로
-          for(let s = 1; s <= k; s++) chainH(x0 + p*s, yt + chRY + 3.4, tag);
+          // 빈 칸 사슬은 막힌 칸의 기둥 자리(코 간격 p)에, 타원 위쪽이 기둥 위 막대와 같은 높이가 되게
+          for(let s = 1; s <= k; s++) chainH(x0 + p*s, yt + chRY, tag);
         }
       });
       const cnt = r === 1 ? plan.h : plan.turnSolid, seg = (yb - yt) / cnt;
-      for(let s = 0; s < cnt; s++) chainV(xOf(startEdge), yb - seg*(s+0.5), seg*0.45, r === 1 ? 'fc-up' : '');
+      for(let s = 0; s < cnt; s++) chainV(xOf(startEdge), yb - seg*(s+0.5), seg*0.5, r === 1 ? 'fc-up' : '');
       P.push({ t:'text', x: rtl ? W - LM/2 : LM/2, y:(yt + yb)/2, s: rtl ? '← ' + r : r + ' →', px:opt.px });
     });
     // 맨 아래 시작 사슬: 가로 타원 (k+1)×n개
-    const fy = TOP + R*RH + 11;
+    const fy = TOP + R*RH + 3 + chRY;
     for(let s = 0; s < (k+1)*n; s++) chainH(LM + p*(s+0.5), fy, 'fc-base');
     // 맨 아래 시작 사슬 개수를 도안에도 적음 (PNG에도 같이 그려짐)
     P.push({ t:'text', x:W/2, y:opt.px ? fy + 12 + opt.px*0.75 : fy + 17, s:t('시작 사슬 {n}코', { n:plan.startChain }), px:opt.px });
     return { W, H, P };
   }
   const filetF = v => Math.round(v*10)/10;
+  const filetF2 = v => Math.round(v*100)/100;
+  // 화면 기호도의 선 굵기. 사슬(타원, 세우는 사슬 포함)은 기둥·막대·빗금 선의 FILET_CHAIN_LW배 (이미지 저장·인쇄도 같은 비율)
+  const FILET_LW = 1.4, FILET_CHAIN_LW = 0.85;
   function filetChartSvg(ch){
     let lines = '', ells = '', tagged = '', texts = '';
     ch.P.forEach(p => {
@@ -3059,29 +3063,33 @@
     });
     return `<svg xmlns="http://www.w3.org/2000/svg" width="${ch.W}" height="${ch.H}" viewBox="0 0 ${ch.W} ${ch.H}" role="img">`
       + `<rect width="${ch.W}" height="${ch.H}" fill="#FFFFFF"/>`
-      + `<g fill="none" stroke="#222222" stroke-width="1.4" stroke-linecap="round"><path d="${lines}"/><path d="${ells}"/>${tagged}</g>`
-      + `<g fill="#4E5045" font-size="12" font-weight="600" font-family="IBM Plex Mono, monospace" text-anchor="middle" dominant-baseline="central">${texts}</g></svg>`;
+      + `<g fill="none" stroke="#222222" stroke-width="${FILET_LW}" stroke-linecap="round"><path d="${lines}"/><g stroke-width="${filetF2(FILET_LW*FILET_CHAIN_LW)}"><path d="${ells}"/>${tagged}</g></g>`
+      + `<g fill="#222222" font-size="12" font-weight="600" font-family="IBM Plex Mono, monospace" text-anchor="middle" dominant-baseline="central">${texts}</g></svg>`;
   }
   const FILET_PRINT_FONT = 'Inter, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif';
   function filetStrokePrims(x, P){
+    // 기둥·막대·빗금 선을 먼저 그리고, 사슬(타원)은 지금 선 굵기의 FILET_CHAIN_LW배로 따로 그림
+    const lw = x.lineWidth;
     x.beginPath();
-    P.forEach(p => {
-      if(p.t === 'line'){ x.moveTo(p.x1, p.y1); x.lineTo(p.x2, p.y2); }
-      else if(p.t === 'ell'){ x.moveTo(p.cx + p.rx, p.cy); x.ellipse(p.cx, p.cy, p.rx, p.ry, 0, 0, Math.PI*2); }
-    });
+    P.forEach(p => { if(p.t === 'line'){ x.moveTo(p.x1, p.y1); x.lineTo(p.x2, p.y2); } });
     x.stroke();
+    x.beginPath();
+    P.forEach(p => { if(p.t === 'ell'){ x.moveTo(p.cx + p.rx, p.cy); x.ellipse(p.cx, p.cy, p.rx, p.ry, 0, 0, Math.PI*2); } });
+    x.lineWidth = lw * FILET_CHAIN_LW;
+    x.stroke();
+    x.lineWidth = lw;
   }
   // print = true: 인쇄용 (항상 흰 바탕·검정 선과 글자, 줄 번호는 굵고 크게). 화면 테마와 상관없음
   function filetDrawChart(x, ch, ox, oy, print){
     x.save(); x.translate(ox, oy);
     x.fillStyle = '#FFFFFF'; x.fillRect(0, 0, ch.W, ch.H);
-    x.strokeStyle = print ? '#000000' : '#222222'; x.lineWidth = print ? (ch.lw || 1.6) : 1.4; x.lineCap = 'round';
-    filetStrokePrims(x, ch.P);
+    x.strokeStyle = print ? '#000000' : '#222222'; x.lineWidth = print ? (ch.lw || 1.6) : FILET_LW; x.lineCap = 'round';
+    filetStrokePrims(x, ch.P); // 사슬(타원)은 이 안에서 선 굵기 × FILET_CHAIN_LW
     x.textAlign = 'center'; x.textBaseline = 'middle';
     ch.P.forEach(p => {
       if(p.t !== 'text') return;
       if(print && p.px){ x.fillStyle = '#000000'; x.font = '700 ' + p.px + 'px ' + FILET_PRINT_FONT; }
-      else { x.fillStyle = '#4E5045'; x.font = '600 12px "IBM Plex Mono", monospace'; }
+      else { x.fillStyle = '#222222'; x.font = '600 12px "IBM Plex Mono", monospace'; }
       x.fillText(p.s, p.x, p.y);
     });
     x.restore();
