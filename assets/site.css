@@ -228,7 +228,6 @@ h3{ font-size:17px; margin:28px 0 8px; }
 .article th, .article td{ padding:10px 12px; border-bottom:1px solid var(--line); text-align:left; overflow-wrap:anywhere; } /* 폰트 출처처럼 표가 긴 페이지에서 좁은 화면 가로 넘침 방지 */
 .article th{ background:var(--paper-2); font-weight:700; }
 .article .formula{ font-family:var(--mono); background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px 14px; margin:10px 0; }
-.article .todo{ background:rgba(223,165,60,0.14); border-left:4px solid var(--mustard); padding:10px 14px; border-radius:8px; color:var(--ink-soft); font-size:14px; }
 .article .cta{ margin-top:36px; padding:20px 22px; }
 /* 가이드 글의 그림·사진: 세로로 긴 사진은 화면 높이를 넘지 않게 가운데에 */
 .guide-fig{ margin:20px 0 28px; }
