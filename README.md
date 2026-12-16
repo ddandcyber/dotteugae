@@ -22,6 +22,7 @@
 | `/examples/ghost/` | `examples/ghost/index.html` | 예시 도안 개별 페이지: 유령 (핀 이미지 `examples/pins/ghost.png`) |
 | `/examples/peace-sign/` | `examples/peace-sign/index.html` | 예시 도안 개별 페이지: 평화 기호 (핀 이미지 `examples/pins/peace-sign.png`) |
 | `/examples/duckling/` | `examples/duckling/index.html` | 예시 도안 개별 페이지: 오리와 새싹 (핀 이미지 `examples/pins/duckling.png`) |
+| `/examples/born-this-way/` | `examples/born-this-way/index.html` | 예시 도안 개별 페이지: Born This Way (핀 이미지 `examples/pins/born-this-way.png`) |
 | `/guides/` | `guides/index.html` 외 4편 | 가이드 |
 | `/about/` `/privacy/` `/credits/` | 각 폴더 `index.html` | 소개·문의, 개인정보처리방침, 폰트 출처 |
 | `/en/` | `en/index.html` | 영어 홈 |
