@@ -80,13 +80,23 @@ function findBrowser() {
 }
 const AD_HOST = 'pagead2.googlesyndication.com';
 const isAdScript = u => { try { return new URL(u).hostname === AD_HOST; } catch (e) { return false; } };
+// 네트워크가 제한된 점검 환경에서만 명시적으로 사용하는 편집기 글꼴 대체 모드.
+// 일반 페이지의 외부 요청 검사는 그대로 유지한다. 실제 글꼴 모양은 검증하지 않은 것으로 보고한다.
+const OFFLINE_EDITOR_FONTS = process.env.CHECK_OFFLINE_EDITOR_FONTS === '1';
+const EDITOR_FONT_URL = 'https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@500;600;700&display=swap';
 async function stubAdScript(page) {
   const cdp = await page.createCDPSession();
-  cdp.on('Fetch.requestPaused', e => cdp.send('Fetch.fulfillRequest', {
-    requestId: e.requestId, responseCode: 200, body: '',
-    responseHeaders: [{ name: 'Content-Type', value: 'text/javascript' }, { name: 'Access-Control-Allow-Origin', value: '*' }],
-  }).catch(() => {}));
-  await cdp.send('Fetch.enable', { patterns: [{ urlPattern: '*://' + AD_HOST + '/*' }] });
+  cdp.on('Fetch.requestPaused', e => {
+    const font = OFFLINE_EDITOR_FONTS && e.request.url === EDITOR_FONT_URL && e.resourceType === 'Stylesheet';
+    if (!isAdScript(e.request.url) && !font) return cdp.send('Fetch.continueRequest', { requestId: e.requestId }).catch(() => {});
+    return cdp.send('Fetch.fulfillRequest', {
+      requestId: e.requestId, responseCode: 200, body: '',
+      responseHeaders: [{ name: 'Content-Type', value: font ? 'text/css' : 'text/javascript' }, { name: 'Access-Control-Allow-Origin', value: '*' }],
+    }).catch(() => {});
+  });
+  const patterns = [{ urlPattern: '*://' + AD_HOST + '/*' }];
+  if (OFFLINE_EDITOR_FONTS) patterns.push({ urlPattern: 'https://fonts.googleapis.com/css2*', resourceType: 'Stylesheet' });
+  await cdp.send('Fetch.enable', { patterns });
 }
 async function startBrowser() {
   const exe = findBrowser();
@@ -2041,7 +2051,9 @@ test('소개 페이지 글꼴: 제목·로고 글꼴만 preload(모두 실제로
     try {
       await page.goto(BASE + '/', { waitUntil: 'networkidle0' });
       const r = await page.evaluate(async () => {
-        if (!(await document.fonts.load('16px "Malgun Gothic"', '가')).length && !document.fonts.check('16px "Malgun Gothic"')) {}
+        // 설치된 글꼴만 대상으로 폭을 비교한다. local()을 직접 시험해야 generic fallback과 구별된다.
+        try { await new FontFace('Dotteugae Malgun Probe', 'local("Malgun Gothic"), local("MalgunGothic")').load(); }
+        catch (e) { if (e.name === 'NetworkError') return []; throw e; }
         const out = [];
         for (const [txt, wgt] of [['글자로 만드는 코바늘 도안', 700], ['이름이나 기념 문구를 입력하면 배색 도안이 바로 만들어지고', 400], ['Turn words into crochet charts', 700], ['Turn any name or phrase into an alpha pattern', 400]]) {
           const wOf = async fam => { const sp = document.createElement('span'); sp.style.cssText = 'position:absolute;white-space:nowrap;font:' + wgt + ' 40px ' + fam; sp.textContent = txt; document.body.appendChild(sp); await document.fonts.load(wgt + ' 40px ' + fam, txt); const x = sp.getBoundingClientRect().width; sp.remove(); return x; };
@@ -2050,8 +2062,8 @@ test('소개 페이지 글꼴: 제목·로고 글꼴만 preload(모두 실제로
         }
         return out;
       });
-      if (r[0].hasMalgun) for (const x of r) if (Math.abs(x.fb - x.noto) / x.noto > 0.02) fail('대체 글꼴 폭이 본고딕과 2% 넘게 달라요 (' + x.txt + ' ' + x.wgt + ': ' + Math.round(x.fb) + ' / ' + Math.round(x.noto) + ')');
-      note('preload ' + total + '곳 확인' + (r[0].hasMalgun ? ', 대체 글꼴 폭 차이 ' + r.map(x => (100 * (x.fb - x.noto) / x.noto).toFixed(1) + '%').join(' ') : ', 맑은 고딕 없음(폭 비교 건너뜀)'));
+      if (r.length && r[0].hasMalgun) for (const x of r) if (Math.abs(x.fb - x.noto) / x.noto > 0.02) fail('대체 글꼴 폭이 본고딕과 2% 넘게 달라요 (' + x.txt + ' ' + x.wgt + ': ' + Math.round(x.fb) + ' / ' + Math.round(x.noto) + ')');
+      note('preload ' + total + '곳 확인' + (r.length && r[0].hasMalgun ? ', 대체 글꼴 폭 차이 ' + r.map(x => (100 * (x.fb - x.noto) / x.noto).toFixed(1) + '%').join(' ') : ', 맑은 고딕 없음(폭 비교 건너뜀)'));
     } finally { await t.close(); }
   }
 });
@@ -2810,6 +2822,7 @@ test('방안뜨기 탭 안내: 처음 칠하면 말풍선 한 번·탭 옆 점, 
   catch (e) { console.log('점검을 시작하지 못했어요: ' + e.message); server.close(); process.exit(2); }
   BROWSER = br.browser;
   console.log(`도트뜨개 자동 점검 (브라우저: ${br.version})\n`);
+  if (OFFLINE_EDITOR_FONTS) console.log('제한된 네트워크 모드: 편집기 외부 Google Fonts CSS만 빈 응답으로 대체 (실제 외부 글꼴 로딩·모양 검증 제외)');
   let failed = 0;
   // CHECK_ONLY=6 처럼 번호를 주면 그 항목만 (쉼표로 여러 개)
   const only = (process.env.CHECK_ONLY || '').split(',').map(s => parseInt(s, 10)).filter(Boolean);
